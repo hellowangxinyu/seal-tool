@@ -1,0 +1,23 @@
+# Node
+node_modules/
+dist/
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# 构建产物
+release/
+icon-src.png
+
+# 测试产物（含盖章效果图，勿入库）
+test-assets/
+# Python 旧版遗留
+__pycache__/
+build/
+*.spec
+
+# 系统
+.DS_Store
+Thumbs.db
+.zcode/
