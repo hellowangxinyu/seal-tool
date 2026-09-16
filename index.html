@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>合同章工具 seal-tool</title>
+<meta name="description" content="轻量级 Windows 合同章电子盖章工具：普通章/骑缝章、可视化拖拽定位、印章做旧仿真。单文件EXE约5MB，秒启动。">
+<style>
+  :root {
+    --primary: #2196F3; --primary-dark: #1565C0; --primary-light: #E3F2FD;
+    --danger: #E53935; --seal: #C81E28;
+    --text: #263238; --text-2: #78909C; --border: #E0E0E0; --bg: #F5F7FA;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+
+  header { background: linear-gradient(135deg, #1565C0 0%, #2196F3 100%); color: #fff; padding: 72px 0 64px; text-align: center; }
+  .logo { width: 96px; height: 96px; margin: 0 auto 20px; }
+  h1 { font-size: 36px; font-weight: 700; letter-spacing: 1px; }
+  .tagline { margin-top: 12px; font-size: 17px; opacity: .92; }
+  .badges { margin-top: 18px; font-size: 13px; opacity: .85; }
+  .dl { margin-top: 32px; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 13px 30px; border-radius: 8px; font-size: 15px; font-weight: 600; text-decoration: none; transition: all .15s; }
+  .btn-white { background: #fff; color: var(--primary-dark); }
+  .btn-white:hover { box-shadow: 0 6px 20px rgba(0,0,0,.18); transform: translateY(-1px); }
+  .btn-ghost { border: 1.5px solid rgba(255,255,255,.65); color: #fff; }
+  .btn-ghost:hover { background: rgba(255,255,255,.12); }
+  .dl-note { margin-top: 14px; font-size: 12.5px; opacity: .75; }
+
+  section { padding: 56px 0; }
+  h2 { font-size: 24px; text-align: center; margin-bottom: 36px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 22px; }
+  .card .ico { font-size: 26px; }
+  .card h3 { font-size: 16px; margin: 10px 0 8px; }
+  .card p { font-size: 13.5px; color: var(--text-2); line-height: 1.7; }
+
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 18px; text-align: center; }
+  .metric { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 26px 12px; }
+  .metric .num { font-size: 30px; font-weight: 700; color: var(--primary); }
+  .metric .lbl { margin-top: 6px; font-size: 13px; color: var(--text-2); }
+
+  .notice { background: #FFF8E1; border: 1px solid #FFE082; border-radius: 10px; padding: 18px 22px; font-size: 13.5px; line-height: 1.8; color: #795548; }
+  .notice b { color: #E65100; }
+
+  footer { padding: 30px 0 40px; text-align: center; font-size: 13px; color: var(--text-2); }
+  footer a { color: var(--primary); text-decoration: none; }
+  @media (max-width: 600px) { h1 { font-size: 28px; } .dl { flex-direction: column; align-items: stretch; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="512" cy="512" r="440" fill="none" stroke="#C81E28" stroke-width="44"/>
+      <text x="512" y="660" text-anchor="middle" font-size="460" font-weight="bold" fill="#C81E28" font-family="'Microsoft YaHei','PingFang SC',sans-serif">印</text>
+    </svg>
+  </div>
+  <h1>合同章工具</h1>
+  <p class="tagline">把印章图片盖到 PDF 上 —— 普通章 / 骑缝章 / 可视化拖拽定位 / 印章做旧仿真</p>
+  <p class="badges">Windows 10/11 · 单文件 EXE 约 5MB · 秒级启动 · 数据仅存本机</p>
+  <div class="dl">
+    <a class="btn btn-white" href="https://github.com/hellowangxinyu/seal-tool/releases/download/v2.0.0/seal-tool_2.0.0_portable.exe">⬇ 便携版 4.9MB</a>
+    <a class="btn btn-ghost" href="https://github.com/hellowangxinyu/seal-tool/releases/download/v2.0.0/seal-tool_2.0.0_x64-setup.exe">⬇ 安装版 2.6MB</a>
+  </div>
+  <p class="dl-note">国内用户可从 <a style="color:#fff" href="https://gitee.com/wangxinyu1994/seal-tool/releases">Gitee Release</a> 下载</p>
+</header>
+
+<div class="wrap">
+  <section>
+    <div class="metrics">
+      <div class="metric"><div class="num">~5MB</div><div class="lbl">单文件体积</div></div>
+      <div class="metric"><div class="num">0.5s</div><div class="lbl">冷启动</div></div>
+      <div class="metric"><div class="num">0</div><div class="lbl">数据上传</div></div>
+      <div class="metric"><div class="num">MIT</div><div class="lbl">开源许可证</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>功能特性</h2>
+    <div class="grid">
+      <div class="card"><div class="ico">📄</div><h3>多格式打开</h3><p>PDF / Word / 图片，支持文件选择、按路径、直接拖拽进窗口。Word 自动经本机 Microsoft Word 或 LibreOffice 转 PDF。</p></div>
+      <div class="card"><div class="ico">🖱️</div><h3>可视化定位</h3><p>逐页预览、鼠标拖拽印章到想要的位置，支持页面旋转转正、翻页浏览，预览即导出效果。</p></div>
+      <div class="card"><div class="ico">📕</div><h3>普通合同章</h3><p>盖当前页 / 全部页 / 指定页（如 1,3 或 2-4），大小 30%~200%、透明度 20%~100% 可调。</p></div>
+      <div class="card"><div class="ico">📑</div><h3>骑缝章</h3><p>跨页左右半章自动对开拼合，每页瀑布式偏移，翻页对缝完整。</p></div>
+      <div class="card"><div class="ico">🎨</div><h3>印章做旧仿真</h3><p>随机旋转、油墨噪声、磨损蚀点，模拟真实盖章效果；同一枚章预览与导出完全一致。</p></div>
+      <div class="card"><div class="ico">🗂️</div><h3>印章管理</h3><p>多枚印章、重命名、删除、设置默认章；印章图片仅保存在本机 AppData，不上传任何数据。</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>使用须知</h2>
+    <div class="notice">
+      <b>⚠️ 本工具不内置任何印章图片。</b>首次使用请在「管理印章」中添加你自己的印章图片（透明背景 PNG 效果最佳）。运行依赖 Windows 10/11 自带的 WebView2。请在获得合法授权的情况下使用本工具。
+    </div>
+  </section>
+
+  <footer>
+    <p>基于 Tauri 2 + Vue 3 · <a href="https://github.com/hellowangxinyu/seal-tool">GitHub</a> · <a href="https://gitee.com/wangxinyu1994/seal-tool">Gitee</a> · MIT License</p>
+  </footer>
+</div>
+
+</body>
+</html>
