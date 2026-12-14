@@ -100,6 +100,9 @@ function dispToUser(g: PageGeom, dx: number, dy: number): { x: number; y: number
  * 在用户空间点 (cx,cy) 绘制印章；bw/bh 为显示空间尺寸。
  * pdf-lib 的 rotate 绕锚点(x,y)逆时针旋转，锚点按旋转角换算，
  * 使旋转后的包围盒中心正好落在 (cx,cy)。
+ *
+ * 注意：rotate 必须等于页面的 /Rotate（g.rot），这样印章才会被阅读器
+ * 随页面一起转回来，在屏幕上保持正立。若改成 (360-rot) 补偿，章会倒置 180°。
  */
 function drawRotated(
   page: PDFPage,
@@ -141,11 +144,19 @@ function drawRotated(
 
 /* ---------- 普通章 ---------- */
 
-export interface NormalStampOptions {
-  /** 要盖章的页码（0 起始），可多个 */
-  pageNums: number[];
+/** 单页落章参数：每页位置独立，多页合同可逐页微调 */
+export interface NormalPagePlacement {
+  /** 页码（0 起始） */
+  pageNum: number;
+  /** 章心横向位置（占页面显示宽度百分比） */
   xPct: number;
+  /** 章心纵向位置（占页面显示高度百分比） */
   yPct: number;
+}
+
+export interface NormalStampOptions {
+  /** 逐页落章参数（同一页重复出现时以最后一次为准） */
+  pages: NormalPagePlacement[];
   opacity: number;
   sealScale: number;
   /** 预览手动转正的角度（0/90/180/270），默认 0 */
@@ -162,7 +173,8 @@ export async function stampNormal(
   const seal = await doc.embedPng(sealPng);
 
   const s = SEAL_DIAMETER_PT * opts.sealScale;
-  for (const pageNum of opts.pageNums) {
+  for (const placement of opts.pages) {
+    const { pageNum, xPct, yPct } = placement;
     if (pageNum < 0 || pageNum >= doc.getPageCount()) continue;
     const page = doc.getPage(pageNum);
     const A = page.getRotation().angle;
@@ -173,7 +185,8 @@ export async function stampNormal(
     const effAngle = (((Math.round(A) + R) % 360) + 360) % 360;
     setRotation(page, effAngle);
     const g = pageGeom(page);
-    const c = dispToUser(g, (g.dispW * opts.xPct) / 100, (g.dispH * opts.yPct) / 100);
+    // 百分比按该页自身显示尺寸换算，混合纸张尺寸的文档也不会串位
+    const c = dispToUser(g, (g.dispW * xPct) / 100, (g.dispH * yPct) / 100);
     drawRotated(page, seal, g, c.x, c.y, s, s, opts.opacity);
   }
 

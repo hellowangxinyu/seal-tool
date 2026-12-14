@@ -1,6 +1,6 @@
 [package]
 name = "seal-tool"
-version = "2.0.0"
+version = "2.1.1"
 description = "合同章电子盖章工具"
 edition = "2021"
 
@@ -12,6 +12,14 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+# Word -> PDF 的原生 COM 自动化（见 src/word_convert.rs）。
+# 之前是拉 PowerShell 起 Word，行为特征会被杀软按宏病毒拦；这里直接调 IDispatch。
+windows = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_System_Ole",
+  "Win32_System_Variant",
+] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

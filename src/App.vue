@@ -14,9 +14,9 @@
           <span class="filename" :class="{ loaded: !!fileName }">
             {{ fileName || "未选择文件（支持拖拽 / 选择 / 按路径）" }}
           </span>
-          <button class="btn page-btn" :disabled="!canNav" @click="prevPage">＜</button>
+          <button class="btn page-btn" :disabled="!canNav" @click="prevPage" title="上一页">＜</button>
           <span class="page-label">{{ pageLabel }}</span>
-          <button class="btn page-btn" :disabled="!canNav" @click="nextPage">＞</button>
+          <button class="btn page-btn" :disabled="!canNav" @click="nextPage" title="下一页">＞</button>
           <button class="btn secondary rotate-btn" :disabled="!pdfBytes" @click="previewRef?.rotate(1)" title="顺时针旋转90°">⟳</button>
           <button class="btn secondary rotate-btn" :disabled="!pdfBytes" @click="previewRef?.rotate(-1)" title="逆时针旋转90°">⟲</button>
           <button class="btn secondary rotate-btn" :disabled="!pdfBytes" @click="previewRef?.rotateReset()" title="复位">↺</button>
@@ -50,6 +50,47 @@
           <span v-else class="hint">共 {{ pageCount }} 页</span>
         </div>
 
+        <!-- 普通模式：位置（可逐页独立调整） -->
+        <div class="row" v-show="mode === 'normal'">
+          <label class="field-label">第 {{ currentPage + 1 }} 页位置</label>
+          <label class="field-label small">X</label>
+          <input
+            :value="currentPos.xPct.toFixed(1)"
+            type="number"
+            min="0"
+            max="100"
+            step="0.5"
+            class="spin pos-spin"
+            @change="onPosInput('xPct', $event)"
+          />
+          <label class="field-label small">Y</label>
+          <input
+            :value="currentPos.yPct.toFixed(1)"
+            type="number"
+            min="0"
+            max="100"
+            step="0.5"
+            class="spin pos-spin"
+            @change="onPosInput('yPct', $event)"
+          />
+          <span class="hint">%</span>
+          <div class="gap"></div>
+          <label class="radio" title="勾选后拖动任意一页，所有盖章页一起移动；取消勾选可逐页单独调整">
+            <input type="checkbox" v-model="syncAll" @change="onSyncToggle" />所有页同步
+          </label>
+          <button class="btn secondary tiny" :disabled="!isPageAdjusted(currentPage)" @click="resetCurrentPage">
+            重置本页
+          </button>
+          <button
+            class="btn secondary tiny"
+            :disabled="!hasPageAdjustments"
+            @click="unifyToCurrent"
+            title="把当前页的位置套用到所有盖章页，并清除逐页调整"
+          >
+            统一到所有页
+          </button>
+        </div>
+
         <div class="row">
           <label class="field-label">印章大小</label>
           <input type="range" min="30" max="200" step="1" v-model.number="sizePct" class="slider" />
@@ -75,8 +116,12 @@
           :seal-scale="sizePct / 100"
           :seal-opacity="opacityPct / 100"
           :qifeng="mode === 'qifeng'"
+          :stamped-pages="stampedPages"
+          :page-pos="pagePos"
+          :base-pos="basePos"
           @position="onPosition"
           @pages="onPagesChanged"
+          @page-change="onPageChanged"
         />
       </section>
 
@@ -84,13 +129,20 @@
       <section class="card row bottom-row">
         <span class="position-label">{{ positionLabel }}</span>
         <div class="spacer"></div>
-        <button class="btn secondary" @click="previewRef?.resetPosition()">重置位置</button>
+        <button
+          v-if="mode === 'normal'"
+          class="btn secondary"
+          :disabled="!hasPageAdjustments"
+          @click="clearPageAdjustments"
+        >
+          清除单页调整{{ adjustedPages.length ? `（${adjustedPages.length} 页）` : "" }}
+        </button>
         <button class="btn danger" :disabled="!pdfBytes" @click="onExport">导出PDF</button>
       </section>
     </main>
 
     <footer class="status-bar">
-      ● 支持普通合同章 / 骑缝章 · 印章图片保存在本机，不上传任何数据
+      ● 连续滚动预览 · 支持普通合同章 / 骑缝章 · 印章图片保存在本机，不上传任何数据
     </footer>
 
     <!-- Word 转换遮罩 -->
@@ -291,6 +343,10 @@ async function finishLoad(bytes: Uint8Array) {
   pageScope.value = "current";
   customPagesText.value = "";
   customPagesError.value = "";
+  // 新文档重置逐页位置，避免上一份合同的调整串到这份
+  pagePos.value = {};
+  basePos.value = { xPct: DEFAULT_X_PCT, yPct: DEFAULT_Y_PCT };
+  qifengPos.value = { xPct: 95, yPct: 50 };
 
   if (mode.value === "qifeng" && pageCount.value < 2) {
     mode.value = "normal";
@@ -305,13 +361,16 @@ function onPagesChanged(n: number) {
 /* ---------- 翻页 ---------- */
 async function prevPage() {
   if (currentPage.value <= 0) return;
-  currentPage.value -= 1;
-  await previewRef.value?.setPage(currentPage.value);
+  await previewRef.value?.goTo(currentPage.value - 1);
 }
 async function nextPage() {
   if (currentPage.value >= pageCount.value - 1) return;
-  currentPage.value += 1;
-  await previewRef.value?.setPage(currentPage.value);
+  await previewRef.value?.goTo(currentPage.value + 1);
+}
+
+/** 预览区滚动/点选导致当前页变化：同步页码与「仅当前页」盖章目标 */
+function onPageChanged(i: number) {
+  currentPage.value = i;
 }
 
 /* ---------- 位置 / 模式 / 参数 ---------- */
@@ -348,26 +407,136 @@ function currentPageNums(): number[] {
   return [currentPage.value];
 }
 
-const posX = ref(70);
-const posY = ref(80);
+/** 本次要盖章的页（0 起始），预览里每页各自独立定位 */
+const stampedPages = computed<number[]>(() => {
+  if (mode.value === "qifeng") return [];
+  return currentPageNums();
+});
 
-function onPosition(x: number, y: number) {
-  posX.value = x;
-  posY.value = y;
+/* ---------- 位置：默认位置 + 逐页覆盖 ---------- */
+
+interface PagePos {
+  xPct: number;
+  yPct: number;
 }
 
-const positionLabel = computed(() =>
-  mode.value === "qifeng"
-    ? `位置: Y=${posY.value.toFixed(1)}%  (骑缝章固定右侧)`
-    : `位置: X=${posX.value.toFixed(1)}%  Y=${posY.value.toFixed(1)}%`,
+const DEFAULT_X_PCT = 70;
+const DEFAULT_Y_PCT = 80;
+
+/** 默认位置：未单独调整的页都用它 */
+const basePos = ref<PagePos>({ xPct: DEFAULT_X_PCT, yPct: DEFAULT_Y_PCT });
+/** 逐页独立位置：键为 0 起始页号，存在即表示该页被单独调整过 */
+const pagePos = ref<Record<number, PagePos>>({});
+/** 勾选后，拖动任意一页 = 同时移动所有盖章页 */
+const syncAll = ref(false);
+/** 骑缝章位置（X 固定右缘，仅 Y 可变） */
+const qifengPos = ref<PagePos>({ xPct: 95, yPct: 50 });
+
+const adjustedPages = computed(() =>
+  Object.keys(pagePos.value)
+    .map(Number)
+    .sort((a, b) => a - b),
 );
+const hasPageAdjustments = computed(() => adjustedPages.value.length > 0);
+
+/** 某页当前生效的位置 */
+function posOfPage(i: number): PagePos {
+  return pagePos.value[i] ?? basePos.value;
+}
+
+/** 当前页（骑缝模式下为骑缝章位置） */
+const currentPos = computed<PagePos>(() =>
+  mode.value === "qifeng" ? qifengPos.value : posOfPage(currentPage.value),
+);
+
+function isPageAdjusted(i: number) {
+  return !!pagePos.value[i];
+}
+
+const clampPct = (v: number) => Math.max(0, Math.min(100, v));
+
+/** 把位置写到指定页：默认写单页覆盖；同步模式或「所有页统一」时写默认位置 */
+function applyPosition(pageIndex: number, xPct: number, yPct: number, toAll = syncAll.value) {
+  const p = { xPct: clampPct(xPct), yPct: clampPct(yPct) };
+  if (toAll) {
+    basePos.value = p;
+    pagePos.value = {};
+    return;
+  }
+  pagePos.value = { ...pagePos.value, [pageIndex]: p };
+}
+
+/** 预览拖动回调：pageIndex 是实际被拖动的那一页 */
+function onPosition(pageIndex: number, xPct: number, yPct: number) {
+  if (mode.value === "qifeng") {
+    qifengPos.value = { xPct: 95, yPct: clampPct(yPct) };
+    return;
+  }
+  applyPosition(pageIndex, xPct, yPct);
+}
+
+/** 数字微调：直接编辑当前页的 X / Y */
+function onPosInput(key: "xPct" | "yPct", ev: Event) {
+  const el = ev.target as HTMLInputElement;
+  const raw = parseFloat(el.value);
+  const cur = currentPos.value;
+  if (Number.isNaN(raw)) {
+    el.value = cur[key].toFixed(1);
+    return;
+  }
+  if (mode.value === "qifeng") {
+    qifengPos.value = { xPct: 95, yPct: clampPct(raw) };
+  } else {
+    applyPosition(currentPage.value, key === "xPct" ? raw : cur.xPct, key === "yPct" ? raw : cur.yPct);
+  }
+  el.value = currentPos.value[key].toFixed(1);
+}
+
+/** 同步开关：打开时把所有盖章页并入默认位置，避免遗留零散调整 */
+function onSyncToggle() {
+  if (!syncAll.value) return;
+  basePos.value = { ...posOfPage(currentPage.value) };
+  pagePos.value = {};
+}
+
+/** 重置当前页：删掉单页覆盖，回到默认位置 */
+function resetCurrentPage() {
+  if (!pagePos.value[currentPage.value]) return;
+  const next = { ...pagePos.value };
+  delete next[currentPage.value];
+  pagePos.value = next;
+}
+
+/** 把当前页位置套用到所有盖章页 */
+function unifyToCurrent() {
+  basePos.value = { ...posOfPage(currentPage.value) };
+  pagePos.value = {};
+  showToast("已把当前页位置应用到所有盖章页", "info");
+}
+
+/** 清除全部单页调整，回到默认位置 */
+function clearPageAdjustments() {
+  if (!hasPageAdjustments.value) return;
+  pagePos.value = {};
+  showToast("已清除单页调整，所有盖章页回到默认位置", "info");
+}
+
+const positionLabel = computed(() => {
+  if (mode.value === "qifeng") {
+    return `骑缝章位置: Y=${qifengPos.value.yPct.toFixed(1)}%  (固定右侧)`;
+  }
+  const p = currentPos.value;
+  const tag = isPageAdjusted(currentPage.value) ? " · 本页已单独调整" : "";
+  const extra = hasPageAdjustments.value ? `  ·  已单独调整 ${adjustedPages.value.length} 页` : "";
+  return `第 ${currentPage.value + 1} 页位置: X=${p.xPct.toFixed(1)}%  Y=${p.yPct.toFixed(1)}%${tag}${extra}`;
+});
 
 /* ---------- 导出 ---------- */
 async function onExport() {
   if (!pdfBytes.value || !currentSealId.value) return;
   try {
     const imgs = await ensureSealImages(currentSealId.value);
-    const pos = previewRef.value!.getPosition();
+    const qifeng = previewRef.value!.getPosition();
     const savePath = await saveDialog({
       defaultPath: `${originalStem.value || "已盖章"}_已盖章.pdf`,
       filters: [{ name: "PDF文件", extensions: ["pdf"] }],
@@ -399,16 +568,16 @@ async function onExport() {
       if (mode.value === "qifeng") {
         out = await stampQifeng(pdfBytes.value, imgs.leftHalf, imgs.rightHalf, {
           ...common,
-          yPct: pos.yPct,
+          yPct: qifeng.yPct,
           waterfallOffsetMm: qifengOffsetMm.value,
           userRot: previewRef.value?.userRot ?? 0,
         });
       } else {
+        // 逐页落章：每页用它自己生效的位置（单页覆盖优先，否则默认位置）
+        const pages = currentPageNums().map((i) => ({ pageNum: i, ...posOfPage(i) }));
         out = await stampNormal(pdfBytes.value, imgs.full, {
           ...common,
-          pageNums: currentPageNums(),
-          xPct: pos.xPct,
-          yPct: pos.yPct,
+          pages,
           userRot: previewRef.value?.userRot ?? 0,
         });
       }

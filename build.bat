@@ -20,6 +20,16 @@ set "PATH=%CARGO_BIN%;%MG_MINGW%;C:\Windows\System32;C:\Windows;%PATH%"
 set "CARGO_TARGET_DIR=%TARGET_DIR%"
 set "RUSTFLAGS=-C link-self-contained=no -L native=%STATICLIB_DIR%"
 
+REM prefer PowerShell 7 (pwsh) and fall back to Windows PowerShell 5.1;
+REM the .ps1 helpers need either one, but 7 is the intended default.
+set "PS_EXE="
+where pwsh >nul 2>&1 && set "PS_EXE=pwsh"
+if not defined PS_EXE if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set PS_EXE="%ProgramFiles%\PowerShell\7\pwsh.exe"
+REM Microsoft Store installs live under WindowsApps and expose only a version
+REM alias in LOCALAPPDATA; probe it too so a stale PATH cannot drop us to 5.1.
+if not defined PS_EXE if exist "%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe" set PS_EXE="%LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe"
+if not defined PS_EXE set "PS_EXE=powershell"
+
 cd /d "%~dp0"
 if errorlevel 1 goto fail
 
@@ -45,6 +55,14 @@ echo [3/4] vite build ...
 call npx vite build
 if errorlevel 1 goto fail
 
+
+REM === default-manifest guard (inserted) ===
+REM mingw's default-manifest.o auto-links via gcc specs and conflicts with
+REM tauri-build's manifest, which can strip the Common-Controls v6 dependency and
+REM make the exe fail to start with 0xC0000139. Hide it around the build.
+%PS_EXE% -NoProfile -ExecutionPolicy Bypass -File scripts\manifest-guard.ps1 -Action Hide
+REM === end default-manifest guard ===
+
 echo [4/4] cargo release build ...
 pushd src-tauri
 call cargo build --release --features tauri/custom-protocol
@@ -53,13 +71,14 @@ popd
 if not "%BUILD_ERR%"=="0" goto fail
 
 if not exist release mkdir release
-copy /y "%TARGET_DIR%\release\seal-tool.exe" "release\合同章工具.exe" >nul
+REM install the build into release\ and rename it to the Chinese deliverable name,
+REM all inside PowerShell (cmd code page would corrupt the Chinese filename)
+%PS_EXE% -NoProfile -ExecutionPolicy Bypass -File scripts\install-release.ps1
 if errorlevel 1 goto fail
 
 echo.
 echo ========================================
-echo   BUILD OK: release\合同章工具.exe
-for %%A in ("release\合同章工具.exe") do echo   size: %%~zA bytes
+echo   BUILD OK
 echo ========================================
 goto end
 
@@ -87,11 +106,16 @@ exit /b 0
 endlocal
 exit /b 1
 
+
+
 :fail
+%PS_EXE% -NoProfile -ExecutionPolicy Bypass -File scripts\manifest-guard.ps1 -Action Restore
 echo.
 echo BUILD FAILED!
 exit /b 1
 
+
 :end
+%PS_EXE% -NoProfile -ExecutionPolicy Bypass -File scripts\manifest-guard.ps1 -Action Restore
 endlocal
 exit /b 0
